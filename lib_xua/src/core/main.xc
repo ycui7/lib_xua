@@ -390,15 +390,9 @@ void usb_audio_io(chanend ?c_aud_in,
             );
         }
 
-        /* REVERT(dp161 2026-11-13): remove this branch + csd_ps_thread.xc +
-         * csd_ps_ring.c + extern. dp161: wire-word producer at wire cadence,
-         * own tile core (the AudioHub-internal-par placement stalled
-         * mic-stream enumeration). NOTE(dp167): must stay UNCONDITIONAL —
-         * EXTRA_BUILD_FLAGS provably never reach compilation. */
-        {
-            thread_speed();
-            csd_ps_thread();
-        }
+        /* REMOVED (2026-11-30): csd_ps_thread is unused since xua_audiohub.xc
+         * pops inline from src_qp. Removing this branch drops Tile 1 from 7 to
+         * 6 active threads (+16.7% MIPS on every Tile 1 core). */
 
 #if (XUA_SPDIF_RX_EN || XUA_ADAT_RX_EN)
         {

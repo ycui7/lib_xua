@@ -1240,7 +1240,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                             }
                             samplesOut[frameCount + i] = csd_l0;
                         } else {
-                            if (g_csd_ffilled != g_csd_fpop) {
+                            if ((int)(g_csd_ffilled - g_csd_fpop) > 0) {
                                 unsigned rd = g_csd_frd;
                                 unsigned w0, w1;
                                 asm volatile("ldw %0, %1[%2]" : "=r"(w0) : "r"(g_csd_fq0_addr), "r"(rd));
