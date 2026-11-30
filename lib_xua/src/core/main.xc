@@ -25,6 +25,8 @@
 
 #include "uac_hwresources.h"
 
+void csd_ps_thread(void); /* REVERT(dp161): remove with csd_ps_thread.xc */
+
 #if (XUA_SPDIF_RX_EN || XUA_SPDIF_TX_EN)
 #include "spdif.h"                     /* From lib_spdif */
 #endif
@@ -76,7 +78,7 @@ on tile[XUA_AUDIO_IO_TILE_NUM] : buffered out port:32 p_i2s_dac[I2S_WIRES_DAC] =
 
 #if I2S_WIRES_ADC > 0
 on tile[XUA_AUDIO_IO_TILE_NUM] : buffered in port:32 p_i2s_adc[I2S_WIRES_ADC] =
-                {PORT_I2S_ADC0,
+                {PORT_I2S_ADC1_LB,
 #endif
 #if I2S_WIRES_ADC > 1
                 PORT_I2S_ADC1,
@@ -387,6 +389,10 @@ void usb_audio_io(chanend ?c_aud_in,
 #endif
             );
         }
+
+        /* REMOVED (2026-11-30): csd_ps_thread is unused since xua_audiohub.xc
+         * pops inline from src_qp. Removing this branch drops Tile 1 from 7 to
+         * 6 active threads (+16.7% MIPS on every Tile 1 core). */
 
 #if (XUA_SPDIF_RX_EN || XUA_ADAT_RX_EN)
         {
