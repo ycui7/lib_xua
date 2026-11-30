@@ -3,7 +3,7 @@
 
 #include "xua_commands.h"
 
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
 /* REVERT(dp200-wire-diet): returns 1 when the exchange DEFERS UBM to the
  * producer core (armed ratio>1 + ECHO 2 -- the shipping armed loopback
  * mode, where UBM writes no mic slots; the port decimator publishes the
@@ -13,12 +13,12 @@
  * ldw/stw: the producer is a separate tile core (main.xc dp167 note),
  * cross-thread, and the compiler must not hoist any of it. */
 extern unsigned g_csd_usb_ratio;
-extern unsigned g_csd_ups_echo_mode;
+extern unsigned g_csd_src_echo_mode;
 extern unsigned g_csd_ub_seq;
 extern int      g_csd_ub_pair[2];
 static inline unsigned csd_ub_defer_handoff(const unsigned samplesOut[])
 {
-    if (g_csd_usb_ratio <= 1u || g_csd_ups_echo_mode != 2u) { return 0; }
+    if (g_csd_usb_ratio <= 1u || g_csd_src_echo_mode != 2u) { return 0; }
     unsigned sq;
     asm volatile("ldw %0, dp[g_csd_ub_seq]" : "=r"(sq));
     sq++;
@@ -100,7 +100,7 @@ static inline void CompleteSampleTransferUsbChans(chanend ?c_aud, const int read
           g_csd_xt_out += du; g_csd_xt_out_n++;
         }
 #else
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
         /* REVERT(dp200-wire-diet): armed+ECHO2 defers UBM to the producer. */
         if (!csd_ub_defer_handoff(samplesOut))
 #endif
@@ -154,7 +154,7 @@ static inline void CheckForCmdNoUsbChans(chanend ?c_aud, const int readBuffNo, u
 
 
 
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
 /* Two-phase exchange, receive half (2026-11-12). WHY: in master mode
  * (CODEC_MASTER==0) HandleSampleClock is compiled out — the loop's ONLY
  * synchronisation against the decouple node is the token exchange, and the
@@ -167,7 +167,7 @@ static inline void CheckForCmdNoUsbChans(chanend ?c_aud, const int readBuffNo, u
  * the outuints is protocol-identical: decouple sends its reply as one
  * burst and the channel buffers it. Order discipline: StartPair OUT half,
  * then the reply of the PREVIOUS pair (ReceivePrevReply), then StartPair
- * the next. REVERT: delete this function and the CSD_UPS_ASYNC call sites. */
+ * the next. REVERT: delete this function and the CSD_SRC_ASYNC call sites. */
 static inline void ReceivePrevReply(chanend ?c_aud, const int readBuffNo)
 {
     if(XUA_USB_EN)
@@ -177,7 +177,7 @@ static inline void ReceivePrevReply(chanend ?c_aud, const int readBuffNo)
             int tmp = inuint(c_aud);
             samplesOut[i] = tmp;
         }
-        /* 2026-11-12: UBM moved OUT of this exchange (see the CSD_UPS_ASYNC
+        /* 2026-11-12: UBM moved OUT of this exchange (see the CSD_SRC_ASYNC
          * block at the transfer-frame tail in xua_audiohub.xc). WHY: the
          * timed witnesses prove the channel ops cost ~44 ns total (in 19 ns,
          * out 25 ns, link hidden by the prefetch) while the transfer frame
@@ -190,7 +190,7 @@ static inline void ReceivePrevReply(chanend ?c_aud, const int readBuffNo)
          * frame becomes: reply in, mic out (staged), UBM refill for next
          * frame, start next token. REVERT: restore this call, delete the
          * block at the call site. */
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
         /* no UBM here at ratio>1 -- see transfer-frame tail */
 #else
         UserBufferManagement(samplesOut, samplesIn[readBuffNo]);
@@ -250,11 +250,11 @@ static inline void CompleteSampleTransferTimed(chanend ?c_aud, const int readBuf
      * 20419 port ticks (831 us) while every other emit hits its 32-tick budget,
      * yet the three channel operations above/below total microseconds. The only
      * code in this exchange that is not a channel operation is the user
-     * callback, which on this lane runs the upsampler fill (csd_ups_host_pair)
+     * callback, which on this lane runs the upsampler fill (csd_src_host_pair)
      * and the mic decimator. It was outside every timed region -- timed now.
      * REVERT with the rest of CSD_XFER_TIMING. */
     t0 :> a;
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
     /* REVERT(dp200-wire-diet): armed+ECHO2 defers UBM to the producer
      * (xt_ubm then reads ~0 on the armed leg -- expected). */
     if (!csd_ub_defer_handoff(samplesOut))

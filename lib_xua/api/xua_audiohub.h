@@ -106,7 +106,7 @@ void UserBufferManagement(unsigned sampsFromUsbToAudio[], unsigned sampsFromAudi
  */
 void UserBufferManagementInit(unsigned sampFreq);
 
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
 /**
  * Runtime USB->I2S rate ratio for the CSD upsampler: the wire (LRCLK =
  * MCLK/128) paces the audiohub loop and one host pair is consumed every

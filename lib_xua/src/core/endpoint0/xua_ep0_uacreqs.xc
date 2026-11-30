@@ -59,8 +59,8 @@ unsigned int g_curSamFreq = DEFAULT_FREQ;
  * ADC1 mic, at MCLK/128 = 384 kHz whenever the upsampler is enabled, so an
  * ALSA host that opens playback at 192 kHz and capture at 384 kHz has two
  * rates for one variable. Observed consequence: during a 192 kHz playback
- * stream every AudioHwConfig carried samFreq=384000, csd_ups_arm() computed
- * csd_ups_expected_out_hz(384000)=0, the interpolator stayed disarmed and the
+ * stream every AudioHwConfig carried samFreq=384000, csd_src_arm() computed
+ * csd_src_expected_out_hz(384000)=0, the interpolator stayed disarmed and the
  * wire consumed one host frame per LRCLK instead of per two (mic tone at 2x,
  * 77.6% empty slots). With the capture stream closed the same build runs at
  * ratio=2, armed, in=192000/out=384000 -- so the question is what the host

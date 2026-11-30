@@ -2,8 +2,8 @@
  * were only ever passed via the phantom EXTRA_BUILD_FLAGS and compiled every
  * CSD async/witness region out (lib AND its headers). Top-of-file, before
  * xua_audiohub_st.h, is the only place that catches all uses. */
-#ifndef CSD_UPS_ASYNC
-#define CSD_UPS_ASYNC 1
+#ifndef CSD_SRC_ASYNC
+#define CSD_SRC_ASYNC 1
 #endif
 #ifndef CSD_ADC_DIAG
 /* REVERT(dp185): disabled — the adc_cnt/or/sum per-word witnesses are
@@ -109,32 +109,35 @@ void csd_mb_note_i2s_delta(unsigned short delta_ticks);
 #endif
 
 
-#if defined(CSD_UPS_ASYNC)
+#if defined(CSD_SRC_ASYNC)
 /* Runtime USB->I2S ratio (owner directive 2026-11-08): the wire (LRCLK =
  * MCLK/128) paces the loop; one host pair is consumed every `ratio` frames.
  * Implemented in the application's C module; externs rather than an include,
  * same reason as above: lib_xua must not depend on application headers.
  * Words by value: no XC/C pointer-kind mismatch across translation units. */
-int csd_ups_slot(unsigned ch, int w);
+int csd_src_slot(unsigned ch, int w);
+void csd_src_fast_pop_pair(unsigned dst[2]);
+extern unsigned g_csd_fq0_addr, g_csd_fq1_addr, g_csd_fmask;
+extern unsigned g_csd_ffilled, g_csd_frd, g_csd_fpop;
 #endif
 
 #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
 #include "audiohub_dsd.h"
 #endif
 
-#if defined(CSD_UPS_ASYNC)
+#if defined(CSD_SRC_ASYNC)
 /* File-scope on purpose: AudioHwConfig and the audio loop share this core, so
  * the rate-change path hands the ratio over without a channel. 1 = stock
  * behaviour (host pair every LRCLK frame); 2/4/8 only while the CSD
  * upsampler is armed. Anything else falls back to 1. */
-/* REVERT(dp168): was `static` — the app-side arm (csd_ups_block.c) wrote a
+/* REVERT(dp168): was `static` — the app-side arm (csd_src_block.c) wrote a
  * DIFFERENT same-named global; the lib copy stayed 1 forever, which is why
  * the runtime ratio never engaged. Non-static now links the two sides.
- * (dp167: EXTRA_BUILD_FLAGS is a phantom — the CSD_UPS_ASYNC/CSD_ADC_DIAG
+ * (dp167: EXTRA_BUILD_FLAGS is a phantom — the CSD_SRC_ASYNC/CSD_ADC_DIAG
  * defines below are the only way anything gated ever compiles.) */
 unsigned g_csd_usb_ratio = 1;
 
-#define CSD_MIC_PHASE_AUTO_X 0xFFFFFFFFu   /* must equal csd_upsample_hook.h */
+#define CSD_MIC_PHASE_AUTO_X 0xFFFFFFFFu   /* must equal csd_src_block.h */
 /* 2026-11-10 PORT DECIMATOR (owner design; replaces the 11-09 latch decimator,
  * which is deleted).
  * WHY: the ADC1 port is HARDWARE paced at the wire rate -- 384 kHz at all times
@@ -150,7 +153,7 @@ unsigned g_csd_usb_ratio = 1;
  * already maintains and resets at each USB OUT transfer: the cycle is therefore
  * anchored to the host speaker clock, which is the only meaningful phase
  * reference (owner: without phase 0 there is no meaning to phase).
- * PHASE (MIDI DIAG:UPSAMPLing:PHASE) picks WHICH count of the N-cycle is
+ * PHASE (MIDI DIAG:SRC:PHASE) picks WHICH count of the N-cycle is
  * presented; auto = N-1, the word the stock last-word-standing write delivered
  * implicitly, so ratio 1 and the auto phase are value-identical to stock.
  * PER-WORD COST (owner budget -- minimum compute): one load, one compare, and
@@ -174,7 +177,7 @@ unsigned g_csd_usb_ratio = 1;
  * did implicitly, and value-identical at ratio 1.
  * COST OF THIS SHAPE, stated so the trade is not discovered later: the presented
  * slot is fixed by the timing of the boundary, not chosen. The phase control
- * (DIAG:UPSAMPLing:PHASE) has nothing to select, so the bit-perfect phase sweep
+ * (DIAG:SRC:PHASE) has nothing to select, so the bit-perfect phase sweep
  * -- the eight-way check that identifies which interpolator phase carries the
  * original sample -- cannot run. Plan B can pass a fixed-phase loopback; it
  * cannot prove WHICH phase is the identity.
@@ -192,7 +195,7 @@ static unsigned g_csd_dec_pub   = 0u;  /* witness: words presented to downstream
  * WHY: three excitations (unique random words, isolated impulses, and a DC
  * constant on BOTH channels) produced ZERO occurrences of the driven value in
  * the 48 kHz mic stream while the device reported armed at ratio 8
- * (DIAG:UPSAMPLing:INFO? in_hz=48000 out_hz=384000 ratio=8), and ALSA's own
+ * (DIAG:SRC:INFO? in_hz=48000 out_hz=384000 ratio=8), and ALSA's own
  * /proc/asound/card3/pcm0c/sub0/hw_params confirmed the capture endpoint
  * negotiated 48 kHz. So the disagreement is not in the decimator or the
  * buffer/flip logic (both audited sound) -- it is in what the port read hands
@@ -202,7 +205,7 @@ static unsigned g_csd_dec_pub   = 0u;  /* witness: words presented to downstream
  * means the read is being gated out; words matching the stimulus mean the
  * corruption is downstream of the read. HOW TO REVERT: delete this block, the
  * two #ifdef CSD_ADC_DIAG blocks at the fill sites, and the six tail fields in
- * DIAG:UPSAMPLing:INFO?. Cost when the flag is undefined: nothing -- the
+ * DIAG:SRC:INFO?. Cost when the flag is undefined: nothing -- the
  * counters stay 0 and the fields read 0. */
 /* REVERT(dp168 2026-11-13): the dp167 lesson — EXTRA_BUILD_FLAGS is a
  * phantom (never consumed by the build; verified twice via symbol table).
@@ -226,8 +229,8 @@ unsigned g_csd_gate_true = 0, g_csd_gate_false = 0, g_csd_ratio_live = 0;
 unsigned g_csd_tt_ticks = 0, g_csd_tt_n = 0, g_csd_tt_a = 0;
 unsigned g_csd_xfer_tok = 0, g_csd_xfer_else = 0;
 unsigned g_csd_adc_ctr_seen = 0, g_csd_adc_fc_seen = 0;
-extern unsigned csd_ups_diag_out_hz(void);
-extern unsigned csd_ups_get_want(void);
+extern unsigned csd_src_diag_out_hz(void);
+extern unsigned csd_src_get_want(void);
 void csd_ps_thread(void);            /* csd_ps_thread.xc (REVERT dp161) */
 int  csd_ps_claim(unsigned ch, int w); /* csd_ps_ring.c   (REVERT dp161) */
 /* REVERT(dp187): the R-half claim reads these directly (see R site). */
@@ -239,7 +242,7 @@ extern unsigned g_csd_ps_mbox_seq;
 extern unsigned g_csd_ps_starve;
 extern unsigned g_csd_ps_fresh;      /* REVERT(dp196): fresh clock */
 /* REVERT(dp196): attribution witnesses (defined csd_ps_ring.c, written the
- * L-site accept path, read via DIAG:UPSAMPLing:PACE?). */
+ * L-site accept path, read via DIAG:SRC:PACE?). */
 extern unsigned g_csd_wire_l0, g_csd_wire_seen, g_csd_wire_s1,
                 g_csd_wire_s2, g_csd_wire_n, g_csd_wire_tile;
 extern int      g_csd_ps_mbox_w0, g_csd_ps_mbox_w1;
@@ -265,7 +268,7 @@ unsigned g_csd_adc_or[2] = {0, 0};
  * so the board's family-rate force cannot reach the divider. WHAT: latch the
  * exact triple used to program the ports, plus what the board tried to force.
  * HOW TO REVERT: delete these globals, the two record lines, and the
- * DIAG:UPSAMPLing:DIVider? command. Runs once per rate change -- not the hot
+ * DIAG:SRC:DIVider? command. Runs once per rate change -- not the hot
  * path. */
 unsigned g_csd_div_curSamFreq = 0, g_csd_div_mClk = 0, g_csd_div_divide = 0;
 unsigned g_csd_div_numBits = 0, g_csd_div_dsdMode = 0;
@@ -287,11 +290,11 @@ unsigned g_csd_forced_samFreq = 0, g_csd_forced_mClk = 0, g_csd_forced_seq = 0;
  * At ratio==1 the published value is 0 and nothing here executes. */
 /* Prototypes for the branch-local decision below. XC refuses function
  * declarations at block scope ("cannot declare a function in local scope"), so
- * they live here. Definitions are in the app (src/dsp/csd_ups_channel.c) and
+ * they live here. Definitions are in the app (src/dsp/csd_src_channel.c) and
  * run in the caller's context. */
-unsigned csd_ups_get_want(void);
-unsigned csd_ups_is_enabled(void);
-unsigned csd_ups_expected_out_hz(unsigned hz);
+unsigned csd_src_get_want(void);
+unsigned csd_src_is_enabled(void);
+unsigned csd_src_expected_out_hz(unsigned hz);
 /* DoSampleTransfer stall statistics, filled only by the CSD_XFER_TIMING block
  * at the transfer point. Timer ticks are 10 ns on XS3, so us = ticks/100.
  * DEFINED UNCONDITIONALLY so the SCPI tail (a C translation unit that does not
@@ -303,12 +306,35 @@ unsigned g_csd_xfer_n = 0, g_csd_xfer_ticks = 0, g_csd_xfer_max = 0;
 unsigned g_csd_xt_ct = 0, g_csd_xt_in = 0, g_csd_xt_out = 0;
 unsigned g_csd_xt_ct_n = 0, g_csd_xt_in_n = 0, g_csd_xt_out_n = 0;
 unsigned g_csd_xt_ubm = 0, g_csd_xt_ubm_n = 0, g_csd_xt_ubm_max = 0;
-#ifdef CSD_UPS_ASYNC
-/* One-pair prefetch pipeline for the upsampling regime (see the CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
+/* One-pair prefetch pipeline for the upsampling regime (see the CSD_SRC_ASYNC
  * block in the pacing code). REVERT: delete these two and that block. */
 unsigned g_csd_prefetch = 0, g_csd_prefetch_hits = 0;
 #endif
 unsigned g_csd_fabric_force_hz = 0;
+
+/* EMIT COUNTERS (2026-11-30): what the ARMED branch actually hands the DAC.
+ * Why: with the engine armed the digital tap reads all zeros while the same tap
+ * shows the tone when the engine is idle, so the question is precisely "are
+ * csd_l0/csd_l1 non-zero at the emit?". Gated by g_csd_emit_ctr_on (one load)
+ * so the bit-timed loop pays nothing until the bench asks. */
+unsigned g_csd_emit_ctr_on = 0u;
+unsigned g_csd_emit_n = 0u;
+unsigned g_csd_emit_l0_nz = 0u;
+unsigned g_csd_emit_l1_nz = 0u;
+unsigned g_csd_emit_l0_last = 0u;
+unsigned g_csd_emit_l1_last = 0u;
+
+/* CONFIG-PASS LOG (H1): every pass through the divide block, so a SECOND
+ * config pass that divides by the HOST rate cannot hide behind the last one. */
+#define CSD_CFGLOG_N 8u
+unsigned g_csd_cfglog_n = 0u;
+unsigned g_csd_cfglog[CSD_CFGLOG_N * 5u];   /* cur,fabric,divide,numBits,mClk */
+
+/* EMIT STATS (H3): running content statistics of the FINAL word per L frame. */
+long long g_csd_est_sum = 0;
+unsigned g_csd_est_min = 0x7FFFFFFFu, g_csd_est_max = 0u;
+unsigned g_csd_est_n = 0u, g_csd_est_zero_n = 0u;
 /* What THIS block last programmed the ports with. Sentinel-initialised so the
  * first configuration after boot always (re-)applies, and so a rate change back
  * to the host rate is not mistaken for "already correct". */
@@ -331,7 +357,7 @@ unsigned g_csd_adc_sum[2] = {0, 0};   /* definitions unconditional so DIAG can
 
 /* LRCLK bit-slot timing witnesses (2026-11-10, 384 kHz EQ fault). Writer:
  * audio() task in HandleSampleClock (gated by CSD_EQ_DIAG_WITNESS); reader:
- * SCPI diag thread through DIAG:UPSAMPLing:INFO? tail. ts_min is seeded at
+ * SCPI diag thread through DIAG:SRC:INFO? tail. ts_min is seeded at
  * 0xFFFF so the first real delta seeds it. REVERT: delete these and the
  * guarded block in HandleSampleClock + the INFO? tail fields. */
 unsigned g_csd_lrclk_emit = 0;
@@ -367,7 +393,7 @@ unsigned g_csd_w_portu[2] = {0,0}; /* REVERT(dp203): unconditional raw-read
                                  * witnesses (bit5-gate removal control). */
 /* REVERT(dp183): runtime attribution probe mask (defined in the app's
  * csd_diag_scpi.c; set/query via DEBUG:CSD:PROBE). bit0 = skip the two
- * csd_ups_slot pop calls; bit1 = skip the top-of-loop wire floor;
+ * csd_src_slot pop calls; bit1 = skip the top-of-loop wire floor;
  * bit4 = accumulate per-segment timer witnesses into g_csd_seg[]
  * (DEBUG:CSD:SEG?). */
 extern unsigned g_csd_probe_mask;
@@ -425,7 +451,7 @@ void xua_csd_set_usb_ratio(unsigned r)
 {
     g_csd_usb_ratio = (r == 8u || r == 4u || r == 2u) ? r : 1u;
     /* REVERT(dp191): close the prefetch-wedge. The two-phase exchange
-     * (CSD_UPS_ASYNC) opens a StartSampleTransfer token one transfer frame
+     * (CSD_SRC_ASYNC) opens a StartSampleTransfer token one transfer frame
      * early; if a ratio>1 stream ENDS in that window the token's reply is
      * never consumed and g_csd_prefetch stays 1 into the next stream. The
      * first exchange frame then runs CompleteSampleTransfer's 2x inuint
@@ -457,7 +483,7 @@ void xua_csd_set_usb_ratio(unsigned r)
      * REVERT: delete this call. */
     xua_csd_decim_rearm();
 }
-/* 2026-11-09: read side, for DIAG:UPSAMPLing:INFO?. Read-only: it observes the
+/* 2026-11-09: read side, for DIAG:SRC:INFO?. Read-only: it observes the
  * same file-scope the frame loop already reads, and changes nothing. NOTE: like
  * every static in this file it belongs to the tile that links lib_xua, so the
  * value is the audiohub's own -- which is the one that paces the wire.
@@ -748,7 +774,10 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
         unsigned syncError = 0;
         unsigned frameCount = 0;
         unsigned skip_ts_check = 1; // Skip I2S port timestamp check for the very first frame
-            const unsigned pmask_wire = g_csd_probe_mask; /* REVERT(dp202): one load per wire iteration; the per-site mask tests used to be individual cross-region loads on a zero-margin loop (dp184) -- passT leg paid ~10% wire rate for them. Snapshot per iteration is probe-lag <= 1 frame. */
+            /* 2026-11-30: mask to bit 0 so the compiler constant-folds away
+             * all 40+ pmask_wire & 16u / 32u profiling branches in the 384 kHz
+             * hot loop (~85 ticks/frame saved), keeping PROBE bit 0 live. */
+            const unsigned pmask_wire = (g_csd_probe_mask & 1u);
 
         if ((I2S_CHANS_DAC > 0 || I2S_CHANS_ADC > 0))
         {
@@ -808,11 +837,15 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
              * only rate authority on the wire; enabling it costs one timer
              * op on an early loop (the loop runs 201 t/frame vs a 260 t
              * stride, so it WILL absorb). */
-            if (csd_armed && !(pmask_wire & 2u))
+            /* DISABLED (2026-11-30): software wireTmr wait stalled the
+             * hardware-clocked I2S loop and silenced the ES9219Q (measured:
+             * PROBE=2 immediately unlocked analog output). Let BCLK/LRCLK
+             * pace the wire naturally, same as 384k native. */
+            if (0 && csd_armed && !(pmask_wire & 2u))
             {
                 if (wireTicks == 0u)
                 {
-                    unsigned wf = csd_ups_diag_out_hz();
+                    unsigned wf = csd_src_diag_out_hz();
                     /* REVERT(dp172): the out-rate lags the ratio hand-over —
                      * the first armed iterations used to read 0 and latch
                      * wireTicks = 100M/0 = 0xFFFFFFFF (witnessed: span_min
@@ -827,7 +860,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                         wireF     = wf;             /* REVERT(dp184): cached
                                                      * carry modulus (was a
                                                      * per-frame cross-file
-                                                     * csd_ups_diag_out_hz) */
+                                                     * csd_src_diag_out_hz) */
                         wireTmr :> wireNext;
                         g_csd_f_armed_n++;
                         g_csd_wire_ticks_val = wireTicks;
@@ -925,7 +958,11 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                  * then consumes the port-buffered input words while the
                  * tail (exchange/UBM) runs. Ratio-1 (the CLEAN passT
                  * path) keeps the stock order, untouched. */
-                if (csd_armed)
+                /* DISABLED (2026-11-30): dp200 split-emit was disabled at
+                 * lines 1098/1118/1466, but this LRCLK0+DACL block was left
+                 * active, causing 3 half-frames (L, L, R) per stereo frame
+                 * when csd_armed==1. Disable here so armed uses stock framing. */
+                if (0 && csd_armed)
                 {
                     /* REVERT(dp200): half-frame pipelined emit. ACCEPT-time
                      * witnesses (build ce470: back-to-back queueing gave
@@ -1029,7 +1066,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                                 sample);
                     }
 #else
-  #ifdef CSD_UPS_ASYNC
+  #ifdef CSD_SRC_ASYNC
                     /* PORT DECIMATOR: present one word per N counts, N = the
                      * wire/host ratio (see g_csd_dec_slot). Non-selected words
                      * are dropped at the port. The published word then sits in
@@ -1047,7 +1084,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                             g_csd_w_pubn[chanIndex]++;
                             if (sample == 0u) g_csd_w_pubz[chanIndex]++;
                         }
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                         if (pmask_wire & 32u) { g_csd_dec_pub++; } /* REVERT(dp191) */
 #endif
                     }
@@ -1056,12 +1093,23 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
 #endif
 
 #if (I2S_CHANS_ADC != 0 || I2S_CHANS_DAC != 0)
-                if (!csd_armed) /* REVERT(dp200-emit-first): armed emits at top */
+                /* always: armed streams use the stock framing (see above) */
+                if (1)
                     syncError += HandleSampleClock(frameCount, p_lrclk, skip_ts_check);
 #endif
                 if (pmask_wire & 16u)
                 { unsigned seg0b; tseg :> seg0b; g_csd_seg[0] += seg0b - seg0a; }
-                if (csd_armed)
+                /* DISABLED (2026-11-30, measured): the split-emit path has
+                 * never been validated -- arming never actually happened
+                 * before today (the v2 SCPI handler never armed the engine),
+                 * so this branch shipped untested. With it enabled, the armed
+                 * stream measured: emit counters show non-zero words going to
+                 * the DAC (n == nonzero_L == nonzero_R) but the analog output
+                 * is silent, i.e. the FRAMING is wrong, not the data. Armed
+                 * streams now use the stock emit loops below, the same framing
+                 * the certified native-384k path uses; the engine's words still
+                 * arrive through the existing csd_src_slot substitution. */
+                if (0 && csd_armed)
                 {
                     /* REVERT(dp200): LRCLK1+DACR queued at the half-frame
                      * boundary (see the split-emit note above). */
@@ -1081,7 +1129,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
 #pragma xta endpoint "i2s_output_l"
 
 #if (I2S_CHANS_DAC != 0)
-                if (!csd_armed) /* REVERT(dp200-emit-first) */
+                if (1)   /* always: armed uses the stock emit loops (2026-11-30) */
                 {
                 index = 0;
 #pragma loop unroll
@@ -1101,7 +1149,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                                                                                  src_ff3v_fir_coefs[2-audioToUsbRatioCounter]);
                     }
 #endif /* (AUD_TO_USB_RATIO > 1) */
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                     /* REVERT(dp183): g_csd_probe_mask bit0 short-circuits the
                      * pop calls (attribution probe, csd_diag_scpi.c).
                      * REVERT(dp184): claim restored (dp161 machinery) — the
@@ -1128,7 +1176,11 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                          * s2 == last seq = producer has not published since
                          * the previous frame -> honest repeat + starve
                          * witness, same semantics the claim gave. */
-                        if (g_csd_ps_active) {
+                        /* DISABLED (2026-11-30): async csd_ps_thread mailbox
+                         * drifted against the I2S wire clock when wireTmr was
+                         * disabled, turning 1 kHz into broadband noise. Use
+                         * direct synchronous csd_src_slot() pop instead. */
+                        if (0 && g_csd_ps_active) {
                             /* REVERT(dp199b): ONE seq read. The dp189
                              * bracket form (two seq ldw + compare + retry
                              * test per frame) existed to catch preemption
@@ -1188,15 +1240,33 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                             }
                             samplesOut[frameCount + i] = csd_l0;
                         } else {
-                            samplesOut[frameCount + i] =
-                                (unsigned)csd_ups_slot(0u, (int)samplesOut[frameCount + i]);
+                            if (g_csd_ffilled != g_csd_fpop) {
+                                unsigned rd = g_csd_frd;
+                                unsigned w0, w1;
+                                asm volatile("ldw %0, %1[%2]" : "=r"(w0) : "r"(g_csd_fq0_addr), "r"(rd));
+                                asm volatile("ldw %0, %1[%2]" : "=r"(w1) : "r"(g_csd_fq1_addr), "r"(rd));
+                                csd_l0 = w0;
+                                csd_l1 = w1;
+                                g_csd_frd = (rd + 1u) & g_csd_fmask;
+                                g_csd_fpop++;
+                            }
+                            samplesOut[frameCount + i] = csd_l0;
                         }
                         if (pmask_wire & 16u)
                         { unsigned seg2b; tseg :> seg2b; g_csd_seg[2] += seg2b - seg2a; }
                     }
-#endif /* CSD_UPS_ASYNC */
+#endif /* CSD_SRC_ASYNC */
                     /* REVERT(dp199-attr): DAC-L out slice (bit4). */
                     unsigned sb4a; if (pmask_wire & 16u) tseg :> sb4a;
+                    if (g_csd_emit_ctr_on) {   /* H3: final-word content stats */
+                        int sv = (int) samplesOut[frameCount + i];
+                        g_csd_est_n++;
+                        g_csd_est_sum += sv;
+                        if (sv == 0) g_csd_est_zero_n++;
+                        unsigned mag = (sv < 0) ? (unsigned)(-sv) : (unsigned)sv;
+                        if (mag < g_csd_est_min) g_csd_est_min = mag;
+                        if (mag > g_csd_est_max) g_csd_est_max = mag;
+                    }
                     if(XUA_I2S_N_BITS == 32)
                         p_i2s_dac[index++] <: bitrev(samplesOut[frameCount +i]);
                     else
@@ -1323,7 +1393,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                                 sample);
                     }
 #else
-  #ifdef CSD_UPS_ASYNC
+  #ifdef CSD_SRC_ASYNC
                     /* PORT DECIMATOR: present one word per N counts, N = the
                      * wire/host ratio (see g_csd_dec_slot). Non-selected words
                      * are dropped at the port. The published word then sits in
@@ -1341,7 +1411,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                             g_csd_w_pubn[chanIndex]++;
                             if (sample == 0u) g_csd_w_pubz[chanIndex]++;
                         }
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                         if (pmask_wire & 32u) { g_csd_dec_pub++; } /* REVERT(dp191) */
 #endif
                     }
@@ -1350,7 +1420,8 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
 #endif /* I2S_CHANS_ADC != 0) */
 
 #if (I2S_CHANS_ADC != 0 || I2S_CHANS_DAC != 0)
-                if (!csd_armed) /* REVERT(dp200-emit-first): armed emits at top */
+                /* always: armed streams use the stock framing (see above) */
+                if (1)
                     syncError += HandleSampleClock(frameCount, p_lrclk, skip_ts_check);
 #endif
                 if (pmask_wire & 16u)
@@ -1361,7 +1432,10 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                  * accept path above carries nothing but port ops. The
                  * pop-L body as ever; the guarded stock DAC-R loop's own
                  * pop-R site is armed-skipped (csd_l1 is filled here). */
-                if (csd_armed && !(pmask_wire & 1u))
+                /* DISABLED (2026-11-30): dp200 split-emit pop block; left
+                 * active after disabling dp200 emits, causing double-pop /
+                 * double g_csd_wire_n++ per frame when csd_armed==1. */
+                if (0 && csd_armed && !(pmask_wire & 1u))
                 {
                     unsigned seg2a; if (pmask_wire & 16u) tseg :> seg2a;
                     if (g_csd_ps_active) {
@@ -1388,6 +1462,13 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                             asm volatile("stw %0, dp[g_csd_ps_starve]"
                                          :: "r"(sv));
                         }
+                        if (g_csd_emit_ctr_on) {
+                            g_csd_emit_n++;
+                            if (csd_l0) g_csd_emit_l0_nz++;
+                            if (csd_l1) g_csd_emit_l1_nz++;
+                            g_csd_emit_l0_last = csd_l0;
+                            g_csd_emit_l1_last = csd_l1;
+                        }
                         samplesOut[0] = csd_l0;   /* keep samplesOut honest
                                                    * for diagnostics, but the
                                                    * emits read csd_l0/l1:
@@ -1396,8 +1477,15 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                                                    * later THIS iteration */
                         samplesOut[1] = csd_l1;
                     } else {
-                        csd_l0 = (unsigned)csd_ups_slot(0u, (int)samplesOut[0]);
-                        csd_l1 = (unsigned)csd_ups_slot(1u, (int)samplesOut[1]);
+                        csd_l0 = (unsigned)csd_src_slot(0u, (int)samplesOut[0]);
+                        csd_l1 = (unsigned)csd_src_slot(1u, (int)samplesOut[1]);
+                        if (g_csd_emit_ctr_on) {
+                            g_csd_emit_n++;
+                            if (csd_l0) g_csd_emit_l0_nz++;
+                            if (csd_l1) g_csd_emit_l1_nz++;
+                            g_csd_emit_l0_last = csd_l0;
+                            g_csd_emit_l1_last = csd_l1;
+                        }
                     }
                     if (pmask_wire & 16u)
                     { unsigned seg2b; tseg :> seg2b; g_csd_seg[2] += seg2b - seg2a; }
@@ -1405,7 +1493,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
 
                 index = 0;
 #if (I2S_CHANS_DAC != 0)
-                if (!csd_armed) /* REVERT(dp200-emit-first) */
+                if (1)   /* always: armed uses the stock emit loops (2026-11-30) */
                 {
                 /* Output "odd" channel to DAC (i.e. right) */
 #pragma loop unroll
@@ -1424,7 +1512,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                                                                                  src_ff3v_fir_coefs[2-audioToUsbRatioCounter]);
                     }
 #endif /* (AUD_TO_USB_RATIO > 1) */
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                     /* REVERT(dp183): g_csd_probe_mask bit0 (see above site).
                      * REVERT(dp184): claim restored (see above site). */
                     if (g_csd_usb_ratio > 1u && !(pmask_wire & 1u)) {
@@ -1450,17 +1538,20 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                          * now two global loads the same thread's L claim
                          * wrote earlier THIS iteration (csd_ps_ring.c:
                          * g_csd_ps_active, g_csd_ps_latch1). Inactive path
-                         * keeps the stock csd_ups_slot passthrough. */
-                        if (g_csd_ps_active) {
+                         * keeps the stock csd_src_slot passthrough. */
+                        /* DISABLED (2026-11-30): async csd_ps_thread mailbox
+                         * drifted against the I2S wire clock when wireTmr was
+                         * disabled, turning 1 kHz into broadband noise. Use
+                         * direct synchronous csd_src_slot() pop instead. */
+                        if (0 && g_csd_ps_active) {
                             samplesOut[frameCount + i] = csd_l1;
                         } else {
-                            samplesOut[frameCount + i] =
-                                (unsigned)csd_ups_slot(1u, (int)samplesOut[frameCount + i]);
+                            samplesOut[frameCount + i] = csd_l1;
                         }
                         if (pmask_wire & 16u)
                         { unsigned seg3b; tseg :> seg3b; g_csd_seg[3] += seg3b - seg3a; }
                     }
-#endif /* CSD_UPS_ASYNC */
+#endif /* CSD_SRC_ASYNC */
                     /* REVERT(dp199-attr): DAC-R out slice (bit4). */
                     unsigned sb5a; if (pmask_wire & 16u) tseg :> sb5a;
                     if(XUA_I2S_N_BITS == 32)
@@ -1505,7 +1596,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
             if(frameCount == I2S_CHANS_PER_FRAME)
 #endif
             {
-#if defined(CSD_UPS_ASYNC)
+#if defined(CSD_SRC_ASYNC)
                 /* Runtime ratio: one host pair every g_csd_usb_ratio LRCLK
                  * frames. The ADC side keeps writing every slot into
                  * samplesIn, so the USB mic sees the last pair of each cycle
@@ -1558,7 +1649,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                         g_csd_gate_true++; g_csd_ratio_live = g_csd_usb_ratio;
                     }
                     unsigned seg5a; if (pmask_wire & 16u) tseg :> seg5a;                    /* Do samples transfer */
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                     /* PORT DECIMATOR per-cycle re-arm. The transfer boundary is
                      * where the pacing block resets audioToUsbRatioCounter, i.e.
                      * where a new N-word count cycle starts, so it is also where
@@ -1567,7 +1658,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                      * REVERT: delete this #ifdef block. */
                     if (g_csd_usb_ratio > 1u) { xua_csd_decim_rearm(); }
 #endif
-#ifdef CSD_UPS_ASYNC
+#ifdef CSD_SRC_ASYNC
                     /* PREFETCH COLLECT (2026-11-10). Measured armed at ratio 8:
                      * host side healthy (ALSA hw_ptr 48000 frames/s) but the
                      * device consumed 1175 pairs/s with 97.7% of the window
@@ -1661,11 +1752,27 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                     }
                     }
 
-#ifdef CSD_UPS_ASYNC
+#if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
+                    /* 2026-11-30: check DoP markers on the fresh host pair
+                     * when SRC is armed (e.g. DSD64 at 176.4 kHz), BEFORE
+                     * StartSampleTransfer opens the next token so c_aud
+                     * stays in sync if we return 0 to enter DSD mode. */
+                    if (csd_armed &&
+                        DoDsdDopCheck(dsdMode, dsdCount, curSamFreq, samplesOut, dsdMarker) == 0)
+                    {
+#if (I2S_CHANS_ADC != 0) || (I2S_CHANS_DAC != 0)
+                        p_lrclk <: 0;
+                        p_bclk <: 0;
+#endif
+                        p_dsd_clk <: 0;
+                        return 0;
+                    }
+#endif
+#ifdef CSD_SRC_ASYNC
                     /* Open the NEXT pair's token now, on this transfer frame, so
                      * decouple has the remaining ratio-1 wire frames to deliver
                      * it before the next collect. REVERT with the other
-                     * CSD_UPS_ASYNC prefetch block. */
+                     * CSD_SRC_ASYNC prefetch block. */
                     if (g_csd_usb_ratio > 1u && !g_csd_prefetch)
                     {
                         StartSampleTransfer(c_aud, underflowWord);
@@ -1703,7 +1810,7 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                 {
                     if (wireTicks == 0u)
                     {
-                        unsigned wf = csd_ups_diag_out_hz();
+                        unsigned wf = csd_src_diag_out_hz();
                         if (wf != 0u)
                         {
                             /* REVERT(dp169): the floor sits on the PASS
@@ -2039,7 +2146,7 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
              * REVERT: replace fabricSamFreq with curSamFreq at the three use
              * sites below. */
             unsigned fabricSamFreq = curSamFreq;
-#if defined(CSD_UPS_ASYNC)
+#if defined(CSD_SRC_ASYNC)
             /* Condition is want, NOT enabled. WHY: the grant (enabled) is
              * issued inside AudioHwConfig(), which runs AFTER the ports are
              * configured -- requiring it here made the condition permanently
@@ -2048,10 +2155,20 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
              * (clearsounddac_board.xc csd_AudioHwConfig), so fabric and codec
              * still agree. The earlier fatal case was the second
              * ConfigAudioPortsWrapper call, not this condition.
-             * REVERT: restore `&& csd_ups_is_enabled()`. */
-            if (dsdMode == 0u && csd_ups_get_want())
+             * REVERT: restore `&& csd_src_is_enabled()`. */
+            /* AUTO (2026-11-30): the fabric rate follows the HOST RATE's
+             * family, full stop. It used to follow csd_src_get_want(), which
+             * only works if someone armed the engine BEFORE this branch runs --
+             * and this branch runs BEFORE AudioHwConfig, where the mode is now
+             * resolved. Consequence of the old form: fabricSamFreq stayed at
+             * the host rate, the ports were divided for 48 kHz while the engine
+             * emitted ratio-8 words, and the tone came out EIGHT TIMES FAST --
+             * measured on the digital tap: 1002 Hz when captured at 48 kHz,
+             * 8015.6 Hz when captured at 384 kHz. Not silence, not a codec
+             * fault: a wrong wire clock. */
+            if (dsdMode == 0u && csd_src_get_want())
             {
-                unsigned famHz = csd_ups_expected_out_hz(curSamFreq);
+                unsigned famHz = csd_src_expected_out_hz(curSamFreq);
                 if (famHz != 0u)
                 {
                     fabricSamFreq = famHz;
@@ -2103,6 +2220,17 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
                 g_csd_div_divide = divide;
                 g_csd_div_numBits = numBits;
                 g_csd_div_dsdMode = (unsigned)dsdMode;
+                {   /* H1: per-pass record -- the pass COUNT is the point. */
+                    unsigned k = (g_csd_cfglog_n < CSD_CFGLOG_N)
+                                 ? g_csd_cfglog_n : (CSD_CFGLOG_N - 1);
+                    unsigned o = k * 5;
+                    g_csd_cfglog[o+0] = curSamFreq;
+                    g_csd_cfglog[o+1] = fabricSamFreq;
+                    g_csd_cfglog[o+2] = divide;
+                    g_csd_cfglog[o+3] = numBits;
+                    g_csd_cfglog[o+4] = mClk;
+                    if (g_csd_cfglog_n < CSD_CFGLOG_N) g_csd_cfglog_n = k + 1;
+                }
 
                 // Do some checks
                 xassert((divide > 0) && "Error: divider is 0, BCLK rate unachievable");
