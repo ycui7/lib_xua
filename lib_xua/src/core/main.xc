@@ -168,10 +168,10 @@ on tile[XUA_AUDIO_IO_TILE_NUM] : port p_for_mclk_count_audio        = PORT_MCLK_
  * Parameter types mirror the definition exactly, including the port width
  * conditional, or the compiler rejects it as an unknown identifier. */
 #if (MIDI_RX_PORT_WIDTH == 4)
-void csd_diag_midi(buffered in port:4 ?p_midi_in, port ?p_midi_out,
+void csd_ctrl_task(buffered in port:4 ?p_midi_in, port ?p_midi_out,
                    clock ?clk_midi, chanend ?c_midi, unsigned cable_number);
 #else
-void csd_diag_midi(buffered in port:1 ?p_midi_in, port ?p_midi_out,
+void csd_ctrl_task(buffered in port:1 ?p_midi_in, port ?p_midi_out,
                    clock ?clk_midi, chanend ?c_midi, unsigned cable_number);
 #endif
 
@@ -707,7 +707,7 @@ int main()
         {
             thread_speed();
 #if defined(CSD_DIAG_MIDI)
-            csd_diag_midi(null, null, null, c_midi, 0);
+            csd_ctrl_task(null, null, null, c_midi, 0);
 #else
             usb_midi(p_midi_rx, p_midi_tx, clk_midi, c_midi, 0);
 #endif

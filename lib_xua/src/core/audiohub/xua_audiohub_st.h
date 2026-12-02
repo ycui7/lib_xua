@@ -111,19 +111,15 @@ static inline void CompleteSampleTransferUsbChans(chanend ?c_aud, const int read
 #pragma loop unroll
         for(int i = 0; i < NUM_USB_CHAN_IN; i++)
         {
-            /* REVERT(dp181): ship-site zero-birth witness (see decl in
-             * xua_audiohub.xc; this header is included by that TU only).
-             * REVERT(dp186): counter stores gated behind probe mask bit5. */
             unsigned csd_sw = samplesIn[readBuffNo][i];
-            if ((pmask_x & 32u) && (unsigned)i < 2u) {  /* REVERT(dp202): mask
-                * snapshot hoisted above the exchange -- see wire-loop note */
+#if CSD_ADC_DIAG
+            if ((pmask_x & 32u) && (unsigned)i < 2u) {
                 g_csd_w_shipn[i]++;
                 if (csd_sw == 0u) g_csd_w_shipz[i]++;
             }
+#endif
             outuint(c_aud, csd_sw);
         }
-        g_csd_w_exch++;  /* one stw/exchange: kept unconditional -- it is the
-                          * lean-wire-rate oracle that caught the dp202 tax */
 #endif
     }
 
