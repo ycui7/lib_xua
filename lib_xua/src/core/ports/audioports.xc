@@ -3,6 +3,9 @@
 #include <xs1.h>
 #include <platform.h>
 #include "xua.h"
+#ifdef PORT_I2S_ADC1_LB
+extern buffered in port:32 p_i2s_adc_lb;
+#endif
 #include "audioports.h"
 #include "xassert.h"
 
@@ -150,6 +153,11 @@ void ConfigAudioPorts(
     {
         configure_in_port_no_ready(p_i2s_adc[i], clk_audio_bclk);
     }
+#ifdef PORT_I2S_ADC1_LB
+    configure_in_port_no_ready(p_i2s_adc_lb, clk_audio_bclk);
+    set_port_sample_delay(p_i2s_adc_lb);
+    set_pad_delay(p_i2s_adc_lb, 4);
+#endif
 #endif
 
     /* Start clock blocks ticking */

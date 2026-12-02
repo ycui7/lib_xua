@@ -136,6 +136,12 @@ extern unsigned g_csd_ffilled, g_csd_frd, g_csd_fpop;
  * (dp167: EXTRA_BUILD_FLAGS is a phantom — the CSD_SRC_ASYNC/CSD_ADC_DIAG
  * defines below are the only way anything gated ever compiles.) */
 unsigned g_csd_usb_ratio = 1;
+#ifdef PORT_I2S_ADC1_LB
+on tile[XUA_AUDIO_IO_TILE_NUM]: buffered in port:32 p_i2s_adc_lb = PORT_I2S_ADC1_LB;
+unsigned g_csd_adc1_lb = 0u;
+void xua_csd_set_adc1_lb(unsigned en) { g_csd_adc1_lb = en ? 1u : 0u; }
+unsigned xua_csd_get_adc1_lb(void) { return g_csd_adc1_lb; }
+#endif
 
 #define CSD_MIC_PHASE_AUTO_X 0xFFFFFFFFu   /* must equal csd_src_block.h */
 /* 2026-11-10 PORT DECIMATOR (owner design; replaces the 11-09 latch decimator,
@@ -1013,7 +1019,12 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                     // p_i2s_adc[index++] :> sample;
                     // Manual IN instruction since compiler generates an extra setc per IN (bug #15256)
                     unsigned sample;
-                    asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc[index]));
+#ifdef PORT_I2S_ADC1_LB
+                    if (g_csd_adc1_lb)
+                        asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc_lb));
+                    else
+#endif
+                        asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc[index]));
                     if (pmask_wire & 32u) { g_csd_w_portu[0]++; } /* REVERT(dp203) */
 
                     sample = bitrev(sample);
@@ -1340,7 +1351,12 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                 {
                     /* Manual IN instruction since compiler generates an extra setc per IN (bug #15256) */
                     unsigned sample;
-                    asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc[index]));
+#ifdef PORT_I2S_ADC1_LB
+                    if (g_csd_adc1_lb)
+                        asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc_lb));
+                    else
+#endif
+                        asm volatile("in %0, res[%1]" : "=r"(sample)  : "r"(p_i2s_adc[index]));
                     if (pmask_wire & 32u) { g_csd_w_portu[1]++; } /* REVERT(dp203) */
                     /* REVERT(dp191): per-frame debug-witness RMWs behind
                      * probe bit5 (DEBUG:CSD:PROBE 32). */

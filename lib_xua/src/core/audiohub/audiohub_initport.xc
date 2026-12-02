@@ -1,6 +1,9 @@
 // Copyright 2018-2026 XMOS LIMITED.
 // This Software is subject to the terms of the XMOS Public Licence: Version 1.
 #include "xua.h"
+#ifdef PORT_I2S_ADC1_LB
+extern buffered in port:32 p_i2s_adc_lb;
+#endif
 #include "dsd_support.h"
 
 #if (DSD_CHANS_DAC != 0)
@@ -35,6 +38,9 @@ void InitPorts_master(buffered _XUA_CLK_DIR port:32 p_lrclk, buffered _XUA_CLK_D
         {
             clearbuf(p_i2s_adc[i]);
         }
+#ifdef PORT_I2S_ADC1_LB
+        clearbuf(p_i2s_adc_lb);
+#endif
 #endif
 
         unsigned tmp;
@@ -76,6 +82,11 @@ void InitPorts_master(buffered _XUA_CLK_DIR port:32 p_lrclk, buffered _XUA_CLK_D
             if(XUA_I2S_N_BITS != 32)
                 set_port_shift_count(p_i2s_adc[i], XUA_I2S_N_BITS);
         }
+#ifdef PORT_I2S_ADC1_LB
+        asm("setpt res[%0], %1"::"r"(p_i2s_adc_lb),"r"(tmp-1));
+        if(XUA_I2S_N_BITS != 32)
+            set_port_shift_count(p_i2s_adc_lb, XUA_I2S_N_BITS);
+#endif
 #endif
 #endif /* (I2S_CHANS_ADC != 0 || I2S_CHANS_DAC != 0) */
 
