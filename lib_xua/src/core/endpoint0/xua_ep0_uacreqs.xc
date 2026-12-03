@@ -278,16 +278,22 @@ static void updateVol(int unitID, int channel, chanend ?c_mix_ctl)
 
                 x = longMul(master_vol, vol, 29) * !mutesOut[0] * !mutesOut[channel];
 
-#if defined(SC_CLEARSOUND_DAC)
-                AudioHwRemote_Volume_Update((channel-1), volOrMuteOut(volsOut[channel]));
-#elif (XUA_OUT_VOLUME_IN_MIXER)
+#if (XUA_OUT_VOLUME_IN_MIXER)
                 if (!isnull(c_mix_ctl))
                 {
+#ifdef SC_CLEARSOUND_DAC
+                    /* Master (ch 0) is applied in ES9219Q hardware; per-channel
+                     * speaker volume (ch >= 1) applies only its own factor here
+                     * to avoid double-scaling with master_vol. */
+                    int ch_x = (int)vol * !mutesOut[channel];
+#else
+                    int ch_x = x;
+#endif
                     outct(c_mix_ctl, XS1_CT_END);
                     inct(c_mix_ctl);
                     outuint(c_mix_ctl, SET_MIX_OUT_VOL);
                     outuint(c_mix_ctl, channel-1);
-                    outuint(c_mix_ctl, x);
+                    outuint(c_mix_ctl, ch_x);
                     outct(c_mix_ctl, XS1_CT_END);
                 }
 #else
