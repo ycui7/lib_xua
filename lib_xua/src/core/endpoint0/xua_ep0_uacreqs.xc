@@ -191,7 +191,10 @@ static void updateMasterVol(int unitID, chanend ?c_mix_ctl)
 
                     int x = longMul(master_vol, vol, 29) * !mutesOut[0] * !mutesOut[i];
 
-#if (XUA_OUT_VOLUME_IN_MIXER)
+#if defined(SC_CLEARSOUND_DAC)
+                    AudioHwRemote_Volume_Update((0), volOrMuteOut(volsOut[0]));
+                    AudioHwRemote_Volume_Update((1), volOrMuteOut(volsOut[0]));
+#elif (XUA_OUT_VOLUME_IN_MIXER)
                     if (!isnull(c_mix_ctl))
                     {
                         outct(c_mix_ctl, XS1_CT_END);
@@ -275,7 +278,9 @@ static void updateVol(int unitID, int channel, chanend ?c_mix_ctl)
 
                 x = longMul(master_vol, vol, 29) * !mutesOut[0] * !mutesOut[channel];
 
-#if (XUA_OUT_VOLUME_IN_MIXER)
+#if defined(SC_CLEARSOUND_DAC)
+                AudioHwRemote_Volume_Update((channel-1), volOrMuteOut(volsOut[channel]));
+#elif (XUA_OUT_VOLUME_IN_MIXER)
                 if (!isnull(c_mix_ctl))
                 {
                     outct(c_mix_ctl, XS1_CT_END);
