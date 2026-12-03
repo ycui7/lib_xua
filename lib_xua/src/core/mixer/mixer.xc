@@ -21,9 +21,26 @@
 
 #if (XUA_OUT_VOLUME_IN_MIXER)
 static unsigned int multOut_array[NUM_USB_CHAN_OUT + 1];
+static unsigned int multOutCur_array[NUM_USB_CHAN_OUT + 1];
 unsafe
 {
     unsigned int volatile * unsafe multOut = multOut_array;
+}
+
+/* Smooth exponential (dB-linear) volume ramp matching ES9219Q hardware ramp.
+ * Converges to exact target (bit-perfect at MAX_VOLUME_MULT); zero steady-state
+ * cost when cur == tgt. */
+static inline unsigned int csd_ramp_mult(unsigned int cur, unsigned int tgt)
+{
+    if (cur != tgt)
+    {
+        int diff = (int)tgt - (int)cur;
+        int step = diff >> 8;
+        if (step == 0)
+            step = (diff > 0) ? 1 : -1;
+        cur = (unsigned int)((int)cur + step);
+    }
+    return cur;
 }
 #endif
 
@@ -306,7 +323,8 @@ static inline void GetSamplesFromHost(chanend c)
 
 #if (XUA_OUT_VOLUME_IN_MIXER && !XUA_OUT_VOLUME_AFTER_MIX)
 #warning OUT Vols in mixer, BEFORE mix & map
-            mult = multOut[i];
+            multOutCur_array[i] = csd_ramp_mult(multOutCur_array[i], multOut[i]);
+            mult = multOutCur_array[i];
 #if defined(CSD_GEN_EN) && defined(MIXER) && (MIXER)
             /* See do_output_volume_control(): same trim, same reason, this
              * is the path taken when XUA_OUT_VOLUME_AFTER_MIX is 0. Hooking
@@ -460,7 +478,8 @@ static inline void do_output_volume_control(int out_ch_index)
             sample = ptr_samples[out_ch_index];
         }
 #endif
-        mult = multOut[out_ch_index];
+        multOutCur_array[out_ch_index] = csd_ramp_mult(multOutCur_array[out_ch_index], multOut[out_ch_index]);
+        mult = multOutCur_array[out_ch_index];
     }
 #if defined(CSD_GEN_EN) && defined(MIXER) && (MIXER)
     /* L/R trim, applied to the SAME multiplier host volume uses. This is
@@ -1288,6 +1307,7 @@ void mixer(chanend c_mix_in, chanend c_mix_out, chanend c_mix_ctl)
     for (int i=0; i<NUM_USB_CHAN_OUT; i++)
     unsafe{
         multOut[i] = MAX_VOLUME_MULT;
+        multOutCur_array[i] = MAX_VOLUME_MULT;
     }
 #endif
 
