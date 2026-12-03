@@ -323,8 +323,12 @@ static inline void GetSamplesFromHost(chanend c)
 
 #if (XUA_OUT_VOLUME_IN_MIXER && !XUA_OUT_VOLUME_AFTER_MIX)
 #warning OUT Vols in mixer, BEFORE mix & map
-            multOutCur_array[i] = csd_ramp_mult(multOutCur_array[i], multOut[i]);
-            mult = multOutCur_array[i];
+            {
+                unsigned cur = multOutCur_array[i];
+                unsigned tgt = multOut[i];
+                if (cur != tgt) { cur = csd_ramp_mult(cur, tgt); multOutCur_array[i] = cur; }
+                mult = (int)cur;
+            }
 #if defined(CSD_GEN_EN) && defined(MIXER) && (MIXER)
             /* See do_output_volume_control(): same trim, same reason, this
              * is the path taken when XUA_OUT_VOLUME_AFTER_MIX is 0. Hooking
@@ -478,8 +482,12 @@ static inline void do_output_volume_control(int out_ch_index)
             sample = ptr_samples[out_ch_index];
         }
 #endif
-        multOutCur_array[out_ch_index] = csd_ramp_mult(multOutCur_array[out_ch_index], multOut[out_ch_index]);
-        mult = multOutCur_array[out_ch_index];
+        {
+            unsigned cur = multOutCur_array[out_ch_index];
+            unsigned tgt = multOut[out_ch_index];
+            if (cur != tgt) { cur = csd_ramp_mult(cur, tgt); multOutCur_array[out_ch_index] = cur; }
+            mult = (int)cur;
+        }
     }
 #if defined(CSD_GEN_EN) && defined(MIXER) && (MIXER)
     /* L/R trim, applied to the SAME multiplier host volume uses. This is
